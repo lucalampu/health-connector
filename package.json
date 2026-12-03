@@ -1,0 +1,17 @@
+{
+  "name": "health-connector",
+  "version": "1.0.0",
+  "description": "Connettore MCP personale: Oura Ring + Apple Health per Claude",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning src/server.js"
+  },
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.1.0",
+    "zod": "^3.25.0"
+  }
+}
