@@ -20,6 +20,9 @@ const safeEqual = (a, b) => {
 };
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 const daysAgo = (n) => { const d = new Date(`${today()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+// Converte un timestamp in ora locale dell'utente ("2026-11-30T20:17:30"), perché Oura restituisce la FC in UTC.
+const localFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const localIso = (ts) => localFmt.format(new Date(ts)).replace(' ', 'T');
 const dateArg = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Formato YYYY-MM-DD');
 
 // Le serie ad alta risoluzione di Oura (HR ogni 5 min, fasi ogni 5 min, MET al minuto) sono enormi:
@@ -120,7 +123,7 @@ Per una panoramica usa daily_overview; per i dettagli oura_data / apple_health_d
     if (!summary) return { count: data.length, data };
     const hours = {};
     for (const s of data) {
-      const h = s.timestamp.slice(0, 13);
+      const h = localIso(s.timestamp).slice(0, 13);
       const b = (hours[h] ??= { hour: h, n: 0, sum: 0, min: Infinity, max: -Infinity, sources: new Set() });
       b.n++; b.sum += s.bpm; b.min = Math.min(b.min, s.bpm); b.max = Math.max(b.max, s.bpm); b.sources.add(s.source);
     }
@@ -137,7 +140,7 @@ Per una panoramica usa daily_overview; per i dettagli oura_data / apple_health_d
       cur.end = s.timestamp; cur.lastT = t; cur.n++; cur.sum += s.bpm; cur.max = Math.max(cur.max, s.bpm);
     }
     const workout_segments = segments
-      .map((g) => ({ start: g.start, end: g.end, duration_min: Math.round((new Date(g.end) - new Date(g.start)) / 60000), avg_hr: Math.round(g.sum / g.n), max_hr: g.max }))
+      .map((g) => ({ start: localIso(g.start), end: localIso(g.end), duration_min: Math.round((new Date(g.end) - new Date(g.start)) / 60000), avg_hr: Math.round(g.sum / g.n), max_hr: g.max }))
       .filter((g) => g.duration_min >= 3);
     return { count: data.length, workout_segments, hourly: Object.values(hours).map((b) => ({ hour: b.hour, avg: Math.round(b.sum / b.n), min: b.min, max: b.max, sources: [...b.sources] })) };
   }));
