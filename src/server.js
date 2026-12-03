@@ -183,12 +183,27 @@ app.get('/oura/callback', async (req, res) => {
   }
 });
 
+// Descrive la struttura di un payload (chiavi, tipi, lunghezze, esempi di stringhe brevi) senza i valori numerici:
+// serve a capire cosa invia un Comando Rapido quando il formato non è quello atteso.
+function shapeOf(v, depth = 0) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return depth > 4 ? `array(${v.length})` : { array: v.length, first: v.length ? shapeOf(v[0], depth + 1) : null };
+  if (typeof v === 'object') {
+    if (depth > 4) return `object(${Object.keys(v).length})`;
+    return Object.fromEntries(Object.entries(v).slice(0, 30).map(([k, x]) => [k, shapeOf(x, depth + 1)]));
+  }
+  if (typeof v === 'string') return v.length <= 40 ? `string:"${v}"` : `string(${v.length}):"${v.slice(0, 40)}…"`;
+  return typeof v;
+}
+
 // Ricezione dati Apple Health dall'iPhone
 app.post('/ingest/apple-health', requireKey, express.json({ limit: '100mb' }), (req, res) => {
   try {
+    console.log('apple-health payload shape', JSON.stringify(shapeOf(req.body)));
     const stats = apple.ingest(req.body);
     console.log('apple-health ingest', stats);
-    res.json({ ok: true, ...stats });
+    const empty = stats.samples + stats.workouts === 0;
+    res.json({ ok: true, ...stats, ...(empty ? { warning: 'Nessun campione riconosciuto: controlla che ogni metrica abbia samples con date e value.', received: shapeOf(req.body) } : {}) });
   } catch (e) {
     console.error('apple-health ingest error', e);
     res.status(400).json({ ok: false, error: e.message });
