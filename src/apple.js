@@ -76,7 +76,7 @@ function storeSample(stats, { metric, unit, start, end, value, source = '', extr
 
 function ingestHealthAutoExport(payload, stats) {
   const data = payload.data || payload;
-  for (const m of data.metrics || []) {
+  for (const m of coerceArray(data.metrics)) {
     const metric = normName(m.name);
     for (const p of m.data || []) {
       const { date, qty, source, Avg, Min, Max, ...rest } = p;
@@ -90,7 +90,7 @@ function ingestHealthAutoExport(payload, stats) {
       storeSample(stats, { metric, unit: m.units, start, end, value, source, extra });
     }
   }
-  for (const w of data.workouts || []) {
+  for (const w of coerceArray(data.workouts)) {
     const startD = parseDate(w.start);
     if (!startD) { stats.skipped++; continue; }
     const endD = parseDate(w.end);
@@ -112,6 +112,17 @@ function ingestHealthAutoExport(payload, stats) {
   }
 }
 
+// Comandi Rapidi a volte trasforma un elenco di dizionari in testo: un JSON per riga, o un array JSON in stringa.
+export function coerceArray(v) {
+  if (Array.isArray(v)) return v;
+  if (v && typeof v === 'object') return [v];
+  if (typeof v !== 'string' || !v.trim()) return [];
+  const t = v.trim();
+  try { const p = JSON.parse(t); return Array.isArray(p) ? p : [p]; } catch {}
+  try { return JSON.parse(`[${t.replace(/}\s*[\r\n,]+\s*{/g, '},{')}]`); } catch {}
+  return t.split(/\r?\n/).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
+
 function splitList(v) {
   if (Array.isArray(v)) return v;
   if (v == null) return [];
@@ -121,8 +132,8 @@ function splitList(v) {
 function ingestSimple(item, stats) {
   const metric = normName(item.metric || item.name);
   const source = item.source || 'shortcuts';
-  if (Array.isArray(item.samples)) {
-    for (const s of item.samples) {
+  if (item.samples != null) {
+    for (const s of coerceArray(item.samples)) {
       storeSample(stats, { metric, unit: item.unit, start: s.date ?? s.start, end: s.end, value: s.value ?? s.qty, source: s.source || source });
     }
     return;
@@ -139,8 +150,8 @@ export function ingest(payload) {
   try {
     if (payload?.data?.metrics || payload?.data?.workouts || payload?.metrics || payload?.workouts) {
       ingestHealthAutoExport(payload, stats);
-    } else if (Array.isArray(payload?.items)) {
-      for (const it of payload.items) ingestSimple(it, stats);
+    } else if (payload?.items != null) {
+      for (const it of coerceArray(payload.items)) ingestSimple(it, stats);
     } else if (Array.isArray(payload)) {
       for (const it of payload) ingestSimple(it, stats);
     } else if (payload?.metric || payload?.name) {
