@@ -109,7 +109,7 @@ Per una panoramica usa daily_overview; per i dettagli oura_data / apple_health_d
   }));
 
   server.registerTool('oura_heart_rate', {
-    description: 'Frequenza cardiaca Oura (campioni ogni ~5 min, più fitti durante gli allenamenti) in una finestra temporale. Massimo consigliato: 2 giorni. summary=true (default) restituisce min/media/max per ora.',
+    description: 'Frequenza cardiaca Oura (campioni ogni ~5 min, più fitti durante gli allenamenti) in una finestra temporale. Massimo consigliato: 2 giorni. summary=true (default) restituisce min/media/max per ora e workout_segments: i tratti in cui Oura ha registrato un allenamento, con inizio, fine, durata e FC media/max. Utile perché l\'API Oura non espone gli allenamenti importati da Apple Salute.',
     inputSchema: {
       start_datetime: z.string().describe('ISO 8601, es. 2026-12-03T00:00:00+01:00'),
       end_datetime: z.string().describe('ISO 8601'),
@@ -124,7 +124,22 @@ Per una panoramica usa daily_overview; per i dettagli oura_data / apple_health_d
       const b = (hours[h] ??= { hour: h, n: 0, sum: 0, min: Infinity, max: -Infinity, sources: new Set() });
       b.n++; b.sum += s.bpm; b.min = Math.min(b.min, s.bpm); b.max = Math.max(b.max, s.bpm); b.sources.add(s.source);
     }
-    return { count: data.length, hourly: Object.values(hours).map((b) => ({ hour: b.hour, avg: Math.round(b.sum / b.n), min: b.min, max: b.max, sources: [...b.sources] })) };
+    // Segmenti in cui Oura ha marcato la FC come "workout" (allenamenti rilevati o importati).
+    const segments = [];
+    let cur = null;
+    for (const s of [...data].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
+      if (s.source !== 'workout') continue;
+      const t = new Date(s.timestamp).getTime();
+      if (!cur || t - cur.lastT > 10 * 60 * 1000) {
+        cur = { start: s.timestamp, end: s.timestamp, lastT: t, n: 0, sum: 0, max: 0 };
+        segments.push(cur);
+      }
+      cur.end = s.timestamp; cur.lastT = t; cur.n++; cur.sum += s.bpm; cur.max = Math.max(cur.max, s.bpm);
+    }
+    const workout_segments = segments
+      .map((g) => ({ start: g.start, end: g.end, duration_min: Math.round((new Date(g.end) - new Date(g.start)) / 60000), avg_hr: Math.round(g.sum / g.n), max_hr: g.max }))
+      .filter((g) => g.duration_min >= 3);
+    return { count: data.length, workout_segments, hourly: Object.values(hours).map((b) => ({ hour: b.hour, avg: Math.round(b.sum / b.n), min: b.min, max: b.max, sources: [...b.sources] })) };
   }));
 
   server.registerTool('oura_personal_info', {
