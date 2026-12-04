@@ -134,7 +134,7 @@ function ingestSimple(item, stats) {
   const source = item.source || 'shortcuts';
   if (item.samples != null) {
     for (const s of coerceArray(item.samples)) {
-      storeSample(stats, { metric, unit: item.unit, start: s.date ?? s.start, end: s.end, value: s.value ?? s.qty, source: s.source || source });
+      storeSample(stats, { metric, unit: item.unit, start: s.date ?? s.dates ?? s.start ?? s.startDate, end: s.end ?? s.endDate, value: s.value ?? s.qty, source: s.source || source });
     }
     return;
   }
