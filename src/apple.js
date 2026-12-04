@@ -5,7 +5,7 @@
 //     oppure con liste di testo:      { metric, unit, dates: "d1\nd2", values: "v1\nv2", end_dates?: "..." }
 //     più metriche insieme:           { items: [ {metric,...}, {metric,...} ] }
 import crypto from 'node:crypto';
-import { db } from './db.js';
+import { db, kvGet, kvSet } from './db.js';
 
 const normName = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
@@ -66,6 +66,16 @@ const insertSample = db.prepare(`
     day = excluded.day, value = excluded.value, unit = excluded.unit, extra = excluded.extra, received_at = excluded.received_at
 `);
 
+// Pulizia una tantum (dicembre 2026): elimina i dati inviati dai vecchi Comandi Rapidi
+// (battito sommato per ora, doppioni dei passi, sonno a fasi), ora sostituiti da Health Auto Export,
+// e converte in kcal l'energia già salvata in kJ.
+if (!kvGet('cleanup_2026_12_hae')) {
+  const del = db.prepare("DELETE FROM health_samples WHERE source = 'shortcuts' OR received_at < '2026-12-04T23:00:00Z'").run();
+  const conv = db.prepare("UPDATE health_samples SET value = ROUND(value / 4.184, 2), unit = 'kcal' WHERE unit = 'kJ'").run();
+  kvSet('cleanup_2026_12_hae', { at: new Date().toISOString(), deleted: Number(del.changes), converted: Number(conv.changes) });
+  console.log('cleanup Comandi Rapidi', kvGet('cleanup_2026_12_hae'));
+}
+
 const insertWorkout = db.prepare(`
   INSERT INTO health_workouts (id, name, start, end, day, duration_min, energy_kcal, distance_km, avg_hr, max_hr, extra, received_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -88,6 +98,13 @@ function storeSample(stats, { metric, unit, start, end, value, source = '', extr
       const mins = (new Date(endD.iso) - new Date(startD.iso)) / 60000;
       if (Number.isFinite(mins)) { num = Math.round(mins * 10) / 10; unit = unit || 'min'; }
     }
+  }
+  // Energia sempre in kcal, anche se l'iPhone è impostato su kJ.
+  if (/^kj$/i.test(unit || '')) {
+    const k = (x) => (typeof x === 'number' ? Math.round((x / 4.184) * 100) / 100 : x);
+    if (num != null) num = k(num);
+    for (const f of ['Avg', 'Min', 'Max']) if (ex[f] != null) ex[f] = k(ex[f]);
+    unit = 'kcal';
   }
   // Il sonno appartiene al giorno del risveglio (come fa Oura).
   const day = metric.includes('sleep') && endD ? endD.day : startD.day;
