@@ -27,14 +27,35 @@ export function parseDate(input) {
     return { iso, day: m[1] };
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return { iso: `${s}T00:00:00`, day: s };
+  const it = parseItalianDate(s);
+  if (it) return it;
   const d = new Date(s);
   return isNaN(d) ? null : { iso: d.toISOString(), day: d.toISOString().slice(0, 10) };
+}
+
+// Date nel formato locale italiano, come le scrive Comandi Rapidi quando non sono formattate:
+// "4 dic 2026, 10:00", "4 dicembre 2026 alle ore 10:00:00", "04/12/2026, 10:00", "04/12/26 10:00".
+const MESI = { gen: 1, feb: 2, mar: 3, apr: 4, mag: 5, giu: 6, lug: 7, ago: 8, set: 9, ott: 10, nov: 11, dic: 12 };
+function parseItalianDate(s) {
+  const t = s.toLowerCase().replace(/\s+/g, ' ');
+  let y, mo, d;
+  let m = t.match(/^(\d{1,2}) ([a-zà-ù]+)\.? (\d{4})/);
+  if (m && MESI[m[2].slice(0, 3)]) { d = +m[1]; mo = MESI[m[2].slice(0, 3)]; y = +m[3]; }
+  else if ((m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/))) { d = +m[1]; mo = +m[2]; y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; }
+  else return null;
+  const tm = t.slice(m[0].length).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  const pad = (n) => String(n).padStart(2, '0');
+  const day = `${y}-${pad(mo)}-${pad(d)}`;
+  const iso = `${day}T${tm ? `${pad(tm[1])}:${tm[2]}:${tm[3] || '00'}` : '00:00:00'}`;
+  return isNaN(new Date(iso)) ? null : { iso, day };
 }
 
 const toNum = (v) => {
   if (v == null || v === '') return null;
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  const n = Number(String(v).replace(',', '.').replace(/[^0-9.eE+-]/g, ''));
+  let str = String(v).trim();
+  if (/\d\.\d{3},\d/.test(str)) str = str.replace(/\./g, ''); // 1.234,5 → 1234,5
+  const n = Number(str.replace(',', '.').replace(/[^0-9.eE+-]/g, ''));
   return Number.isFinite(n) && /\d/.test(String(v)) ? n : null;
 };
 
