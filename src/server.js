@@ -215,7 +215,7 @@ function shapeOf(v, depth = 0) {
 }
 
 // Ricezione dati Apple Health dall'iPhone
-app.post('/ingest/apple-health', requireKey, express.json({ limit: '100mb' }), (req, res) => {
+app.post('/ingest/apple-health', requireKey, express.json({ limit: '100mb', type: () => true }), (req, res) => {
   try {
     console.log('apple-health payload shape', JSON.stringify(shapeOf(req.body)));
     const stats = apple.ingest(req.body);
