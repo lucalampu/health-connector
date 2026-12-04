@@ -205,7 +205,7 @@ app.get('/oura/callback', async (req, res) => {
 // serve a capire cosa invia un Comando Rapido quando il formato non è quello atteso.
 function shapeOf(v, depth = 0) {
   if (v === null) return 'null';
-  if (Array.isArray(v)) return depth > 4 ? `array(${v.length})` : { array: v.length, first: v.length ? shapeOf(v[0], depth + 1) : null };
+  if (Array.isArray(v)) return depth > 4 ? `array(${v.length})` : { array: v.length, items: v.slice(0, 15).map((x) => shapeOf(x, depth + 1)) };
   if (typeof v === 'object') {
     if (depth > 4) return `object(${Object.keys(v).length})`;
     return Object.fromEntries(Object.entries(v).slice(0, 30).map(([k, x]) => [k, shapeOf(x, depth + 1)]));

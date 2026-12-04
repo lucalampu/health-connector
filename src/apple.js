@@ -172,7 +172,9 @@ export function ingest(payload) {
     if (payload?.data?.metrics || payload?.data?.workouts || payload?.metrics || payload?.workouts) {
       ingestHealthAutoExport(payload, stats);
     } else if (payload?.items != null) {
-      for (const it of coerceArray(payload.items)) ingestSimple(it, stats);
+      // Le voci possono arrivare come oggetti, come testo JSON o vuote (Comandi Rapidi): normalizziamo tutto.
+      const items = coerceArray(payload.items).flatMap((x) => (typeof x === 'string' ? coerceArray(x) : [x]));
+      for (const it of items) if (it && typeof it === 'object' && (it.metric || it.name)) ingestSimple(it, stats); else stats.skipped++;
     } else if (Array.isArray(payload)) {
       for (const it of payload) ingestSimple(it, stats);
     } else if (payload?.metric || payload?.name) {
